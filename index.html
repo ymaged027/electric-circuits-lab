@@ -235,6 +235,18 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 .instrument label.check{display:flex;align-items:center;gap:4px}
 .instrument .check input{width:16px;height:16px}
 .instrument button[aria-pressed=true]{background:linear-gradient(135deg,var(--ac),var(--ac2));border-color:transparent;color:#fff}
+.instrument button.pwr-switch{
+ display:inline-flex;align-items:center;gap:8px;padding:4px 11px 4px 6px;border-radius:999px;
+ border:1px solid #dc2626;background:linear-gradient(135deg,#dc2626,#ef4444);color:#fff;font-weight:700;font-size:12px;
+ box-shadow:0 2px 8px rgba(220,38,38,.28);min-height:32px
+}
+.instrument button.pwr-switch[aria-pressed=true]{
+ border-color:#059669;background:linear-gradient(135deg,#059669,#10b981);
+ box-shadow:0 2px 8px rgba(16,185,129,.30)
+}
+.pwr-track{position:relative;width:34px;height:20px;border-radius:999px;background:rgba(0,0,0,.28);flex:none;transition:background-color .18s}
+.pwr-thumb{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .18s ease}
+.pwr-switch[aria-pressed=true] .pwr-thumb{transform:translateX(14px)}
 #supplies{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #side .supply input{
  background:#21161a;border:1px solid #604046;border-radius:6px;
@@ -534,7 +546,7 @@ textarea{width:100%;background:var(--pn2);color:var(--tx);border:1px solid var(-
  <aside id="side" aria-label="Lab Instruments">
   <header class="console-title"><h2>Lab Instruments</h2><span id="simState">Ready</span></header>
   <section class="instrument">
-   <div class="instrument-title"><h3>DC Power Supply</h3><button type="button" data-a="power" id="dcPower" aria-pressed="true">Power on</button></div>
+   <div class="instrument-title"><h3>DC Power Supply</h3><button type="button" data-a="power" id="dcPower" class="pwr-switch" role="switch" aria-checked="true" aria-pressed="true"><span class="pwr-track" aria-hidden="true"><span class="pwr-thumb"></span></span><span class="pwr-label">Power ON</span></button></div>
    <div id="supplies"></div>
    <p id="dcStatus" class="instrument-note" aria-live="polite"></p>
   </section>
@@ -774,13 +786,15 @@ function meterOptions(){
 }
 function signedSetting(x){return x.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:6,useGrouping:false})}
 function refreshControls(){
- const io=iface(),p=io.gen,gen=$('#generator').elements,power=$('#dcPower');
- power.textContent=io.power?'Power: ON':'Power: OFF';
+ const io=iface(),p=io.gen,gen=$('#generator').elements,power=$('#dcPower'),pwrLbl=power.querySelector('.pwr-label');
+ if(pwrLbl)pwrLbl.textContent=io.power?'Power ON':'Power OFF';
+ else power.textContent=io.power?'Power ON':'Power OFF';
  power.setAttribute('aria-pressed',String(io.power));
+ power.setAttribute('aria-checked',String(io.power));
  const dcSt=$('#dcStatus');
  if(!dcSt.dataset.rangeErr){
   dcSt.classList.toggle('err',!io.power);
-  dcSt.textContent=io.power?'V1–V3 use COM · ±20 V · Fixed: +15V, +5V, GND':'DC supply is OFF — tap "Power: OFF" above to turn on.';
+  dcSt.textContent=io.power?'V1–V3 use COM · ±20 V · Fixed: +15V, +5V, GND':'DC supply is OFF — tap "Power OFF" above to turn on.';
  }
  supplyKeys.forEach(k=>{const input=$('[data-ifv="'+k+'"]');if(document.activeElement!==input)input.value=signedSetting(io.v[k])});
  const key=JSON.stringify(p);
@@ -1774,6 +1788,7 @@ bindFastTap($('#tb'),'[data-m],[data-a],[data-c]');
 bindFastTap($('#boardZoom'),'[data-zv],[data-a]');
 bindFastTap($('#mobTabs'),'[data-mob]');
 bindFastTap($('#mobCtx'),'[data-ctx],[data-a]');
+bindFastTap($('#side'),'[data-a="power"]');
 
 document.addEventListener('click',e=>{
  const fast=e.target.closest('[data-zv],[data-ctx],[data-mob],[data-m],[data-a],[data-lt],[data-c],[data-open],[data-remove]');
