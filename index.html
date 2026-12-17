@@ -745,9 +745,7 @@ const ser=()=>JSON.stringify(S);
 function snap(){undo.push(ser());redo=[];if(undo.length>100)undo.shift()}
 function restore(str){S=JSON.parse(str);sel=pend=hl=null;modeTo('sel');chg()}
 let paused=false;
-const DRAFT_KEY='ec-draft-v1';
-function saveDraft(){safeSet(DRAFT_KEY,(S.parts.length||S.wires.length)?ser():'')}
-function chg(){resetSim();saveDraft();if(!paused&&S.parts.length+S.wires.length)autoStart();else draw()}
+function chg(){resetSim();if(!paused&&S.parts.length+S.wires.length)autoStart();else draw()}
 function autoStart(){const N=netlist();if(!N.els.length||N.errors.length){draw();return}const hasAC=N.els.some(e=>e.p.t==='AC');if(hasAC&&$('#mode').value==='dc')$('#mode').value='tr';else if(!hasAC&&$('#mode').value==='tr'&&instrumentView==='meter'&&$('#meterMode').value==='DC')$('#mode').value='dc';start()}
 
 /* ===== MNA Circuit Solver ===== */
@@ -1732,7 +1730,7 @@ function twoTapConfirm(btn,confirmLabel){
 
 const actions={
  rot,del:delSel,undo:()=>{if(undo.length){redo.push(ser());restore(undo.pop())}},redo:()=>{if(redo.length){undo.push(ser());restore(redo.pop())}},
- clear:()=>{snap();resetSim();S=emptyState();saveDraft();modeTo('sel');$('#mode').value='dc';$('#dt').value='2u';$('#win').value='1m';syncTime();$('#display').value='Dual';$('#trig').value='Auto';for(let i=0;i<2;i++){$('#couple'+i).value='DC';$('#inv'+i).checked=false;$('#volts'+i).value='0';$('#src'+i).value='P'+(i+1)}setZoomPreset('fit');resetInstrumentSession();draw()},
+ clear:()=>{snap();resetSim();S=emptyState();modeTo('sel');$('#mode').value='dc';$('#dt').value='2u';$('#win').value='1m';syncTime();$('#display').value='Dual';$('#trig').value='Auto';for(let i=0;i<2;i++){$('#couple'+i).value='DC';$('#inv'+i).checked=false;$('#volts'+i).value='0';$('#src'+i).value='P'+(i+1)}setZoomPreset('fit');resetInstrumentSession();draw()},
  zi:()=>zoom(1.2),zo:()=>zoom(.83),fit:()=>setZoomPreset('fit'),
  run:()=>{paused=false;runNow()},stop:()=>{paused=true;stopSim();draw()},reset:()=>{resetSim();draw();msg('')},
  meter:()=>{setView('meter',true);draw()},scopeView:()=>{setView('scope',true);draw()},
@@ -2451,7 +2449,6 @@ document.addEventListener('input',e=>{
 const baseDraw=draw;draw=function(...a){const out=baseDraw.apply(this,a);tick();return out};
 const [l0,s0]=Array.isArray(prog.cur)&&GUIDE[prog.cur[0]]?.[prog.cur[1]]?prog.cur:[0,0];
 setStep(l0,s0,false);
-try{const draft=safeGet(DRAFT_KEY);if(draft){const d=JSON.parse(draft);if((d.parts&&d.parts.length)||(d.wires&&d.wires.length))loadCircuit(draft,true)}}catch{}
 })();
 </script>
 </body>
