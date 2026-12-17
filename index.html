@@ -1145,7 +1145,7 @@ function draw(light){
  $('#layer-parts').innerHTML=S.parts.map(p=>psvg(p,D.un)).join('');
  $('#layer-wires').innerHTML=S.wires.map(w=>{
   const pa=w.pa||[hx(w.a%COLS),hy(Math.floor(w.a/COLS))],pb=w.pb||[hx(w.b%COLS),hy(Math.floor(w.b/COLS))],x1=pa[0],y1=pa[1],x2=pb[0],y2=pb[1],d=`M${x1} ${y1}C${x1} ${y1+42},${x2} ${y2+42},${x2} ${y2}`,on=sel&&sel.k=='w'&&sel.id==w.id;
-  return `<g data-w="${w.id}" class="${on?'is-sel':''}"><path class="wire-shadow" d="${d}" fill="none" stroke-linecap="round"/><path class="wire-jacket" d="${d}" stroke="${w.col}" fill="none" stroke-linecap="round"/><path class="wire-glint" d="${d}" fill="none" stroke-linecap="round"/><path class="wire-sel-ring" d="${d}" stroke="#fff" stroke-width="2.5" stroke-dasharray="4 4" fill="none"/><circle cx="${x1}" cy="${y1}" r="5.5" fill="${w.col}" stroke="#e2e8f0" stroke-width="1.4"/><circle cx="${x2}" cy="${y2}" r="5.5" fill="${w.col}" stroke="#e2e8f0" stroke-width="1.4"/><path d="${d}" stroke="transparent" stroke-width="22" fill="none"/></g>`;
+  return `<g data-w="${w.id}" class="${on?'is-sel':''}"><path class="wire-shadow" d="${d}" fill="none" stroke-linecap="round"/><path class="wire-jacket" d="${d}" stroke="${w.col}" fill="none" stroke-linecap="round"/><path class="wire-glint" d="${d}" fill="none" stroke-linecap="round"/><path class="wire-sel-ring" d="${d}" stroke="#fff" stroke-width="2.5" stroke-dasharray="4 4" fill="none"/><circle cx="${x1}" cy="${y1}" r="5.5" fill="${w.col}" stroke="#e2e8f0" stroke-width="1.4"/><circle cx="${x2}" cy="${y2}" r="5.5" fill="${w.col}" stroke="#e2e8f0" stroke-width="1.4"/><path d="${d}" stroke="transparent" stroke-width="40" fill="none"/></g>`;
  }).join('');
  $('#lead')?.setAttribute('stroke',col);
  syncPendRing();
@@ -1477,6 +1477,23 @@ function startPinch(){
  const s=pt({clientX:cx,clientY:cy},1);
  pinch={dist,k:v.k,vx:v.x,vy:v.y,sx:s.x,sy:s.y,cx,cy};
 }
+function nearestWire(q){
+ const eff=svgScaleAndOffset().s*v.k||1;
+ const maxD=Math.min(75,Math.max(22,16/eff));
+ let best=null,bestD=maxD;
+ for(const w of S.wires){
+  const pa=w.pa||[hx(w.a%COLS),hy(Math.floor(w.a/COLS))],pb=w.pb||[hx(w.b%COLS),hy(Math.floor(w.b/COLS))];
+  const x1=pa[0],y1=pa[1],x2=pb[0],y2=pb[1],cy1=y1+42,cy2=y2+42;
+  for(let i=0;i<=16;i++){
+   const t=i/16,u=1-t;
+   const x=u*u*u*x1+3*u*u*t*x1+3*u*t*t*x2+t*t*t*x2;
+   const y=u*u*u*y1+3*u*u*t*cy1+3*u*t*t*cy2+t*t*t*y2;
+   const d=Math.hypot(q.x-x,q.y-y);
+   if(d<bestD){bestD=d;best=w.id}
+  }
+ }
+ return best;
+}
 ['gesturestart','gesturechange','gestureend','touchmove'].forEach(ev=>bd.addEventListener(ev,e=>{e.preventDefault()},{passive:false}));
 bd.addEventListener('pointerdown',e=>{
  if(e.button!==0&&e.pointerType==='mouse')return;
@@ -1499,7 +1516,7 @@ bd.addEventListener('pointerdown',e=>{
    return;
   }
   if(mode==='del'){
-   touchTap={kind:'del',x:e.clientX,y:e.clientY,tpId:tp?+tp.dataset.p:null,twId:tw?+tw.dataset.w:null};
+   touchTap={kind:'del',x:e.clientX,y:e.clientY,tpId:tp?+tp.dataset.p:null,twId:tw?+tw.dataset.w:nearestWire(q)};
    pan={x:e.clientX,y:e.clientY,vx:v.x,vy:v.y,mv:false};
    return;
   }
@@ -1512,7 +1529,8 @@ bd.addEventListener('pointerdown',e=>{
    return;
   }
   if(tp){const p=part(+tp.dataset.p);sel={k:'p',id:p.id};hl=null;selectDom('p',p.id);props();updateMobCtx();drag={p,at:q,r:p.r,c:p.c,lane:p.lane||0,mv:false,el:tp};return}
-  if(tw){sel={k:'w',id:+tw.dataset.w};hl=null;selectDom('w',sel.id);props();updateMobCtx();touchTap={kind:'selW',x:e.clientX,y:e.clientY};return}
+  const wid=tw?+tw.dataset.w:nearestWire(q);
+  if(wid){sel={k:'w',id:wid};hl=null;selectDom('w',sel.id);props();updateMobCtx();touchTap={kind:'selW',x:e.clientX,y:e.clientY};return}
   pan={x:e.clientX,y:e.clientY,vx:v.x,vy:v.y,mv:false,tapH:H};
   return;
  }
