@@ -188,7 +188,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 #parts-list h4{grid-column:1/-1;margin:7px 0 1px;font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--mu)}
 #parts-list button{margin:0;display:flex;align-items:center;gap:6px;padding:6px 7px;background:var(--pn);border-color:var(--bd);font-size:12px;line-height:1.2;min-height:34px;text-align:left}
 #parts-list button:hover{border-color:var(--ac);box-shadow:0 2px 8px color-mix(in srgb,var(--ac) 16%,transparent)}
-#parts-list button.on{color:#fff;border-color:transparent}
+#parts-list button.on{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;border-color:transparent;box-shadow:0 3px 12px rgba(37,99,235,.35)}
 #parts-list button::before{flex:none;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font:700 12px/1 ui-monospace,Menlo,Consolas,monospace;background:rgba(37,99,235,.12);background:color-mix(in srgb,var(--ac) 12%,transparent);color:var(--ac)}
 #parts-list button.on::before{background:#fff3;color:#fff}
 #parts-list [data-lt=R]::before{content:"Ω"}
@@ -1422,7 +1422,7 @@ function updateMobCtx(){
   const lbl=pointPick.key==='meter'?'Multimeter':pointPick.key==='P1'?'Scope CH1':'Scope CH2';
   html=`<span class="ctx-label">Tap ${pointPick.end?'−':'+'} socket (${lbl})</span><div class="ctx-btns"><button type="button" class="ctx-cancel" data-ctx="cancel">✕ Cancel</button></div>`;
  }else if(mode==='place'&&ptype){
-  html=`<span class="ctx-label">Tap TP1–TP70 to place part</span><div class="ctx-btns"><button type="button" class="ctx-cancel" data-ctx="cancel">✕ Cancel</button></div>`;
+  html=`<span class="ctx-label">Placing ${escCtx(plabel||'part')} · Tap TP1–TP70</span><div class="ctx-btns"><button type="button" class="ctx-cancel" data-ctx="cancel">✕ Cancel</button></div>`;
  }else if(mode==='wire'){
   html=`<span class="ctx-label">${pend?escCtx(hn(pend.id))+' → tap 2nd socket':'Wire: tap or drag 2 sockets'}</span><div class="ctx-btns"><button type="button" class="ctx-cancel" data-ctx="cancel">✕ Cancel</button></div>`;
  }else if(mode==='del'){
@@ -1438,14 +1438,15 @@ function updateMobCtx(){
  document.body.dataset.hasCtx=html?'true':'false';
 }
 
+let plabel='';
 function modeTo(m){
- clearPointPick();mode=m;pend=null;ptype=null;sel=null;hl=null;
+ clearPointPick();mode=m;pend=null;ptype=null;plabel='';sel=null;hl=null;
  document.querySelectorAll('[data-m],[data-lt]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
  bd.style.cursor=m==='sel'?'default':'crosshair';
  msg(m==='wire'?(isMob()?'Tap two sockets or drag between them.':'Click or drag between two sockets. Esc cancels.'):'');
  updateMobCtx();
 }
-function setType(b){modeTo('place');ptype=b.dataset.lt;pext=JSON.parse(b.dataset.opts);b.classList.add('on');dockScope();if(isMob())setMobTab('board');msg('Tap TP1–TP70 to place '+b.textContent+'.');draw()}
+function setType(b){modeTo('place');ptype=b.dataset.lt;pext=JSON.parse(b.dataset.opts);plabel=b.textContent;b.classList.add('on');dockScope();if(isMob())setMobTab('board');msg('Tap TP1–TP70 to place '+plabel+'.');draw()}
 function usable(H){if(!H)return false;const t=TERM[H.id-70];if(t&&(t.u==='relay'||/^[IQ]\d/.test(t.n))){msg('Digital and relay sockets are inactive.');return false}return true}
 function joinWire(H,soft=false){
  if(!usable(H))return;
@@ -1482,10 +1483,11 @@ bd.addEventListener('pointerdown',e=>{
  activePts.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(activePts.size===2){startPinch();return}
  if(activePts.size>2)return;
- const isTouch=e.pointerType==='touch';
+ const isTouch=e.pointerType!=='mouse';
  const q=pt(e),h=holeAt(q),tp=e.target.closest('[data-p]'),tw=e.target.closest('[data-w]'),H=hit(q,isTouch);
  drag=pan=leadDrag=pinch=touchTap=null;
  if(isTouch){
+  try{bd.setPointerCapture?.(e.pointerId)}catch{}
   if(pointPick){
    touchTap={kind:'pick',x:e.clientX,y:e.clientY};
    pan={x:e.clientX,y:e.clientY,vx:v.x,vy:v.y,mv:false};
@@ -1535,15 +1537,15 @@ bd.addEventListener('pointermove',e=>{
   v.k=k2;v.x=s.x-k2*(pinch.sx-pinch.vx)/pinch.k;v.y=s.y-k2*(pinch.sy-pinch.vy)/pinch.k;
   zoomPreset='';clampView();vpTransform();syncZoomBtns();return;
  }
- if(touchTap&&Math.hypot(e.clientX-touchTap.x,e.clientY-touchTap.y)>9){
+ if(touchTap&&Math.hypot(e.clientX-touchTap.x,e.clientY-touchTap.y)>16){
   if(touchTap.kind==='wire'&&!pend&&touchTap.H){
    pend=touchTap.H;hl=pend.id;syncPendRing();leadDrag={x:touchTap.x,y:touchTap.y};msg(hn(pend.id)+' → drag to second socket.');updateMobCtx();
   }
   touchTap=null;
  }
  const q=pt(e);
- if(mode==='wire'&&pend&&leadDrag){const H=hit(q,e.pointerType==='touch');$('#lead')?.setAttribute('d',`M${pend.x} ${pend.y} L${H?.x??q.x} ${H?.y??q.y}`);return}
- if(mode==='wire'&&pend&&e.pointerType!=='touch'){const H=hit(q,false);$('#lead')?.setAttribute('d',`M${pend.x} ${pend.y} L${H?.x??q.x} ${H?.y??q.y}`);return}
+ if(mode==='wire'&&pend&&leadDrag){const H=hit(q,e.pointerType!=='mouse');$('#lead')?.setAttribute('d',`M${pend.x} ${pend.y} L${H?.x??q.x} ${H?.y??q.y}`);return}
+ if(mode==='wire'&&pend&&e.pointerType==='mouse'){const H=hit(q,false);$('#lead')?.setAttribute('d',`M${pend.x} ${pend.y} L${H?.x??q.x} ${H?.y??q.y}`);return}
  if(drag){
   const {p,r,c,at}=drag,nr=r+Math.round((q.y-at.y)/T),nc=c+Math.round((q.x-at.x)/T),old=[p.r,p.c];
   if(nr===p.r&&nc===p.c)return;p.r=nr;p.c=nc;if(!fit(p)){[p.r,p.c]=old;return}
@@ -1562,8 +1564,8 @@ bd.addEventListener('pointerup',e=>{
  activePts.delete(e.pointerId);
  try{bd.releasePointerCapture?.(e.pointerId)}catch{}
  if(pinch){if(activePts.size<2)pinch=null;return}
- const isTouch=e.pointerType==='touch';
- if(leadDrag&&pend&&Math.hypot(e.clientX-leadDrag.x,e.clientY-leadDrag.y)>9){
+ const isTouch=e.pointerType!=='mouse';
+ if(leadDrag&&pend&&Math.hypot(e.clientX-leadDrag.x,e.clientY-leadDrag.y)>14){
   const H=hit(pt(e),isTouch);if(H&&H.id!==pend.id)joinWire(H);else{$('#lead')?.setAttribute('d','')}
  }else if(touchTap){
   const t=touchTap;touchTap=null;
@@ -1701,21 +1703,56 @@ const actions={
  load:()=>loadCircuit($('#code').value),download:()=>download('circuit.json','application/json',ser()),
  svg:()=>{const c=bd.cloneNode(true);c.querySelector('#vp')?.removeAttribute('transform');c.querySelector('#pend-ring')?.remove();c.querySelector('#lead')?.remove();c.querySelectorAll('.wire-sel-ring').forEach(el=>el.remove());c.querySelectorAll('.is-sel').forEach(el=>el.classList.remove('is-sel'));c.setAttribute('width',VW);c.setAttribute('height',VH);const style=document.createElementNS('http://www.w3.org/2000/svg','style');style.textContent='.wire-shadow{stroke:black;stroke-width:13}.wire-jacket{stroke-width:8}.wire-glint{stroke:white;stroke-opacity:.4;stroke-width:2}';c.prepend(style);download('board.svg','image/svg+xml',new XMLSerializer().serializeToString(c))}
 };
-document.addEventListener('click',e=>{
- const zv=e.target.closest('[data-zv]');
- if(zv){setZoomPreset(zv.dataset.zv);return}
- const ctx=e.target.closest('[data-ctx]');
- if(ctx){
-  if(ctx.dataset.ctx==='cancel'){
+function handleUiButton(b){
+ const d=b.dataset;
+ if(d.zv){setZoomPreset(d.zv);return}
+ if(d.ctx){
+  if(d.ctx==='cancel'){
    if(pointPick){clearPointPick();msg('');if(isMob()&&pointPickReturn){pointPickReturn=false;setMobTab('console')}draw()}
    else{modeTo('sel');draw()}
-  }else if(ctx.dataset.ctx==='edit'){
+  }else if(d.ctx==='edit'){
    setMobTab('console');setTimeout(()=>$('#props')?.scrollIntoView({block:'nearest'}),30);
   }
   return;
  }
- const mob=e.target.closest('[data-mob]');
- if(mob){setMobTab(mob.dataset.mob);return}
+ if(d.mob){setMobTab(d.mob);return}
+ if(d.m){modeTo(d.m);draw()}
+ else if(d.lt)setType(b);
+ else if(d.c){col=d.c;if(sel?.k==='w'){snap();wire(sel.id).col=col}draw()}
+ else if(d.open)loadCircuit(saved()[d.open]);
+ else if(d.remove){if(twoTapConfirm(b,'Confirm?')){const m=saved();delete m[d.remove];storeSaved(m,'Removed "'+d.remove+'".')}}
+ else if(d.a==='sheet')window.openLabSheet?.();
+ else if(d.a)actions[d.a]?.(b);
+}
+function bindFastTap(container,selector){
+ if(!container)return;
+ let tap=null;
+ container.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse')return;
+  const btn=e.target.closest(selector);
+  tap=btn?{id:e.pointerId,x:e.clientX,y:e.clientY,btn}:null;
+ });
+ container.addEventListener('pointermove',e=>{
+  if(tap&&e.pointerId===tap.id&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>14)tap=null;
+ });
+ container.addEventListener('pointercancel',()=>{tap=null});
+ container.addEventListener('pointerup',e=>{
+  if(!tap||e.pointerId!==tap.id)return;
+  const t=tap;tap=null;
+  if(Math.hypot(e.clientX-t.x,e.clientY-t.y)>14)return;
+  t.btn._fastTapAt=Date.now();
+  handleUiButton(t.btn);
+ });
+}
+bindFastTap($('#parts-list'),'[data-lt]');
+bindFastTap($('#tb'),'[data-m],[data-a],[data-c]');
+bindFastTap($('#boardZoom'),'[data-zv],[data-a]');
+bindFastTap($('#mobTabs'),'[data-mob]');
+bindFastTap($('#mobCtx'),'[data-ctx],[data-a]');
+
+document.addEventListener('click',e=>{
+ const fast=e.target.closest('[data-zv],[data-ctx],[data-mob],[data-m],[data-a],[data-lt],[data-c],[data-open],[data-remove]');
+ if(fast&&fast._fastTapAt&&Date.now()-fast._fastTapAt<600)return;
  const pick=e.target.closest('[data-pick]');
  if(pick){
   const key=pick.dataset.pick,end=+pick.dataset.end;
@@ -1724,15 +1761,8 @@ document.addEventListener('click',e=>{
   draw();return;
  }
  if(e.target===$('#dlg')||e.target.closest('[data-a="close"]'))return closeDlg();
- const b=e.target.closest('[data-m],[data-a],[data-lt],[data-c],[data-open],[data-remove]');if(!b)return;
- const d=b.dataset;
- if(d.m){modeTo(d.m);draw()}
- else if(d.lt)setType(b);
- else if(d.c){col=d.c;if(sel?.k==='w'){snap();wire(sel.id).col=col}draw()}
- else if(d.open)loadCircuit(saved()[d.open]);
- else if(d.remove){if(twoTapConfirm(b,'Confirm?')){const m=saved();delete m[d.remove];storeSaved(m,'Removed "'+d.remove+'".')}}
- else if(d.a==='sheet')window.openLabSheet?.();
- else if(d.a)actions[d.a]?.(b);
+ if(!fast)return;
+ handleUiButton(fast);
 });
 $('#dlg')?.addEventListener('click',e=>{
  if(e.target===$('#dlg')||e.target.closest('[data-a="close"]'))closeDlg();
