@@ -389,7 +389,7 @@ textarea{width:100%;background:var(--pn2);color:var(--tx);border:1px solid var(-
  body[data-mob=board] #parts-list h4{display:none}
  body[data-mob=board] #parts-list button{flex:none;white-space:nowrap;min-height:36px;padding:4px 10px}
  #boardZoom{
-  display:flex;position:absolute;top:8px;right:8px;z-index:3;gap:4px;padding:4px;border-radius:10px;
+  display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 16px);position:absolute;top:8px;right:8px;z-index:3;gap:4px;padding:4px;border-radius:10px;
   background:rgba(15,23,42,.78);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid rgba(148,163,184,.25)
  }
  #boardZoom button{min-height:30px;padding:3px 7px;font-size:11.5px;background:rgba(30,41,59,.88);color:#f8fafc;border-color:rgba(148,163,184,.28)}
@@ -532,8 +532,9 @@ textarea{width:100%;background:var(--pn2);color:var(--tx);border:1px solid var(-
  <main id="mid">
   <div id="boardWrap">
    <svg id="bd" viewBox="0 0 2130 1190" aria-label="EloTrain 70 Tie-Point Experimenter Board"></svg>
-   <div id="boardZoom" aria-label="Board zoom presets">
+   <div id="boardZoom" aria-label="Board zoom and history">
     <button type="button" data-a="undo" aria-label="Undo" title="Undo">↶</button>
+    <button type="button" data-a="redo" aria-label="Redo" title="Redo">↷</button>
     <button type="button" data-zv="fit" class="on">All</button>
     <button type="button" data-zv="board">Board</button>
     <button type="button" data-zv="jacks">Jacks</button>
@@ -811,6 +812,8 @@ function refreshControls(){
  for(let i=0;i<2;i++)$('#pointbox'+i).hidden=$('#src'+i).value!=='P'+(i+1);
  document.querySelectorAll('[data-point]').forEach(el=>el.value=probeState[el.dataset.point][+el.dataset.end]??'');
  document.querySelectorAll('[data-pick]').forEach(el=>el.classList.toggle('picking',pointPick?.key===el.dataset.pick&&pointPick?.end===+el.dataset.end));
+ document.querySelectorAll('[data-a="undo"]').forEach(el=>el.disabled=!undo.length);
+ document.querySelectorAll('[data-a="redo"]').forEach(el=>el.disabled=!redo.length);
  bd.classList.toggle('is-picking',!!pointPick);
  const select=$('#meterPin'),old=select.value;
  const partKey=S.parts.map(p=>p.id+':'+p.n+':'+p.t).join(',');
@@ -1774,7 +1777,7 @@ function bindFastTap(container,selector){
  container.addEventListener('pointerdown',e=>{
   if(e.pointerType==='mouse')return;
   const btn=e.target.closest(selector);
-  tap=btn?{id:e.pointerId,x:e.clientX,y:e.clientY,btn}:null;
+  tap=btn&&!btn.disabled?{id:e.pointerId,x:e.clientX,y:e.clientY,btn}:null;
  });
  container.addEventListener('pointermove',e=>{
   if(tap&&e.pointerId===tap.id&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>14)tap=null;
