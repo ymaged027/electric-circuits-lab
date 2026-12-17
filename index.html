@@ -217,7 +217,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 
 /* Right Console: Instruments */
 #side{grid-area:console;min-width:0;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:0 6px 8px;font-size:13px}
-.console-title{position:sticky;top:0;z-index:1;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 2px 8px}
+.console-title{position:sticky;top:0;z-index:2;background:var(--bg);background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 4px 8px}
 .console-title h2{font-size:15.5px;margin:0;font-weight:700}
 #simState{font-size:11px;color:var(--mu);font-weight:650;padding:2px 9px;border-radius:999px;background:var(--pn);border:1px solid var(--bd)}
 .instrument{background:var(--pn);border:1px solid var(--bd);border-radius:var(--r);box-shadow:var(--sh);margin:0 0 8px;padding:9px 10px}
@@ -533,6 +533,7 @@ textarea{width:100%;background:var(--pn2);color:var(--tx);border:1px solid var(-
   <div id="boardWrap">
    <svg id="bd" viewBox="0 0 2130 1190" aria-label="EloTrain 70 Tie-Point Experimenter Board"></svg>
    <div id="boardZoom" aria-label="Board zoom presets">
+    <button type="button" data-a="undo" aria-label="Undo" title="Undo">↶</button>
     <button type="button" data-zv="fit" class="on">All</button>
     <button type="button" data-zv="board">Board</button>
     <button type="button" data-zv="jacks">Jacks</button>
@@ -744,8 +745,10 @@ const ser=()=>JSON.stringify(S);
 function snap(){undo.push(ser());redo=[];if(undo.length>100)undo.shift()}
 function restore(str){S=JSON.parse(str);sel=pend=hl=null;modeTo('sel');chg()}
 let paused=false;
-function chg(){resetSim();if(!paused&&S.parts.length+S.wires.length)autoStart();else draw()}
-function autoStart(){const N=netlist();if(!N.els.length||N.errors.length){draw();return}if(N.els.some(e=>e.p.t==='AC')&&$('#mode').value==='dc')$('#mode').value='tr';start()}
+const DRAFT_KEY='ec-draft-v1';
+function saveDraft(){safeSet(DRAFT_KEY,(S.parts.length||S.wires.length)?ser():'')}
+function chg(){resetSim();saveDraft();if(!paused&&S.parts.length+S.wires.length)autoStart();else draw()}
+function autoStart(){const N=netlist();if(!N.els.length||N.errors.length){draw();return}const hasAC=N.els.some(e=>e.p.t==='AC');if(hasAC&&$('#mode').value==='dc')$('#mode').value='tr';else if(!hasAC&&$('#mode').value==='tr'&&instrumentView==='meter'&&$('#meterMode').value==='DC')$('#mode').value='dc';start()}
 
 /* ===== MNA Circuit Solver ===== */
 function gauss(A,b){
@@ -875,15 +878,18 @@ function setView(view,scroll=false){
  plot();
 }
 function generator(){if(isMob())setMobTab('console');const panel=$('#genPanel');panel.open=true;$('#generator [name="wave"]').focus({preventScroll:true})}
-$('#generator').onsubmit=e=>{
- e.preventDefault();const fd=new FormData(e.currentTarget);
+function applyGenerator(silent=false){
+ const fd=new FormData($('#generator'));
  const p={on:fd.has('on'),wave:fd.get('wave'),f:num(fd.get('f')),A:num(fd.get('A')),off:num(fd.get('off'))};
  const hint=$('#genHint'),valid=p.f>0&&p.f<=1e7&&p.A>=0&&Math.abs(p.off)+p.A<=20;
  hint.classList.toggle('err',!valid);
- if(!valid){hint.textContent='Use positive frequency and keep signal within ±20 V.';return}
+ if(!valid){if(!silent)hint.textContent='Use positive frequency and keep signal within ±20 V.';return false}
  snap();iface().gen=p;chg();
  hint.textContent='S / ⊥ · '+fmt(p.off-p.A,'V')+' to '+fmt(p.off+p.A,'V')+' · '+fmt(2*p.A,'Vpp');
-};
+ return true;
+}
+$('#generator').onsubmit=e=>{e.preventDefault();applyGenerator(false)};
+$('#generator').onchange=e=>{if(['on','wave'].includes(e.target.name))applyGenerator(false)};
 function startMeter(){if($('#meterMode').value==='AC'){$('#mode').value='tr';start()}else{$('#mode').value='dc';start()}}
 function resetInstrumentSession(){
  for(const key of pointFields)probeState[key]=[null,null];
@@ -1652,14 +1658,14 @@ function dlgNotice(text,err=false){
 }
 function saved(){try{return JSON.parse(safeGet('ec-board-v1')||'{}')}catch{return {}}}
 function storeSaved(m,note=''){try{localStorage.setItem('ec-board-v1',JSON.stringify(m));files(note)}catch{safeSet('ec-board-v1',JSON.stringify(m));files(note||'Browser storage unavailable; kept for this session. Use Copy/Download JSON to save permanently.',true)}}
-function loadCircuit(str){
+function loadCircuit(str,silent=false){
  try{
   const data=JSON.parse(str),clean=emptyState(),ids=new Set(),occupied=new Map();
   const check=ok=>{if(!ok)throw Error('invalid')};
   const ident=id=>{check(Number.isSafeInteger(id)&&id>0&&id<1e8&&!ids.has(id));ids.add(id);clean.id=Math.max(clean.id,id+1)};
-  check(data.parts.length<=70&&data.wires.length<=1500);clean.iface.power=true;
+  check(data.parts.length<=70&&data.wires.length<=1500);clean.iface.power=data.iface?.power!==false;
   const g=data.iface?.gen;
-  if(g){check(['Sine','Square'].includes(g.wave)&&[g.f,g.A,g.off].every(Number.isFinite)&&g.f>0&&g.f<=1e7&&g.A>=0&&g.A<=20&&Math.abs(g.off)<=20);clean.iface.gen={wave:g.wave,f:g.f,A:g.A,off:g.off,on:true}}
+  if(g){check(['Sine','Square'].includes(g.wave)&&[g.f,g.A,g.off].every(Number.isFinite)&&g.f>0&&g.f<=1e7&&g.A>=0&&g.A<=20&&Math.abs(g.off)<=20);clean.iface.gen={wave:g.wave,f:g.f,A:g.A,off:g.off,on:g.on!==false}}
   for(const key of ['V1','V2','V3']){const v=data.iface?.v?.[key]??0;check(Number.isFinite(v)&&Math.abs(v)<=20);clean.iface.v[key]=v}
   for(const p of data.parts){
    ident(p.id);check(hasOwn(TT,p.t)&&typeof p.t==='string'&&/^[A-Z]+[0-9]+$/.test(p.n)&&p.n.startsWith(TT[p.t].pre)&&!clean.parts.some(q=>q.n===p.n));
@@ -1681,8 +1687,9 @@ function loadCircuit(str){
    for(const [h,xy] of [[w.a,w.pa],[w.b,w.pb]])check(Number.isInteger(h)&&h>=0&&h<NH&&Array.isArray(xy)&&xy.length===2&&xy.every(x=>Number.isFinite(x)&&Math.abs(x)<3000));
    clean.wires.push({id:w.id,a:w.a,b:w.b,pa:w.pa,pb:w.pb,col:w.col});
   }
-  snap();S=clean;modeTo('sel');resetSim();resetInstrumentSession();closeDlg();draw();
- }catch{dlgNotice('Invalid circuit JSON.',true)}
+  if(!silent)snap();
+  S=clean;modeTo('sel');resetSim();resetInstrumentSession();if(!silent)closeDlg();chg();
+ }catch{if(!silent)dlgNotice('Invalid circuit JSON.',true)}
 }
 function readFileText(file){
  if(file.text)return file.text();
@@ -1725,7 +1732,7 @@ function twoTapConfirm(btn,confirmLabel){
 
 const actions={
  rot,del:delSel,undo:()=>{if(undo.length){redo.push(ser());restore(undo.pop())}},redo:()=>{if(redo.length){undo.push(ser());restore(redo.pop())}},
- clear:()=>{snap();resetSim();S=emptyState();modeTo('sel');$('#mode').value='dc';$('#dt').value='2u';$('#win').value='1m';syncTime();$('#display').value='Dual';$('#trig').value='Auto';for(let i=0;i<2;i++){$('#couple'+i).value='DC';$('#inv'+i).checked=false;$('#volts'+i).value='0';$('#src'+i).value='P'+(i+1)}setZoomPreset('fit');resetInstrumentSession();draw()},
+ clear:()=>{snap();resetSim();S=emptyState();saveDraft();modeTo('sel');$('#mode').value='dc';$('#dt').value='2u';$('#win').value='1m';syncTime();$('#display').value='Dual';$('#trig').value='Auto';for(let i=0;i<2;i++){$('#couple'+i).value='DC';$('#inv'+i).checked=false;$('#volts'+i).value='0';$('#src'+i).value='P'+(i+1)}setZoomPreset('fit');resetInstrumentSession();draw()},
  zi:()=>zoom(1.2),zo:()=>zoom(.83),fit:()=>setZoomPreset('fit'),
  run:()=>{paused=false;runNow()},stop:()=>{paused=true;stopSim();draw()},reset:()=>{resetSim();draw();msg('')},
  meter:()=>{setView('meter',true);draw()},scopeView:()=>{setView('scope',true);draw()},
@@ -2444,6 +2451,7 @@ document.addEventListener('input',e=>{
 const baseDraw=draw;draw=function(...a){const out=baseDraw.apply(this,a);tick();return out};
 const [l0,s0]=Array.isArray(prog.cur)&&GUIDE[prog.cur[0]]?.[prog.cur[1]]?prog.cur:[0,0];
 setStep(l0,s0,false);
+try{const draft=safeGet(DRAFT_KEY);if(draft){const d=JSON.parse(draft);if((d.parts&&d.parts.length)||(d.wires&&d.wires.length))loadCircuit(draft,true)}}catch{}
 })();
 </script>
 </body>
