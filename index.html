@@ -775,9 +775,13 @@ function meterOptions(){
 function signedSetting(x){return x.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:6,useGrouping:false})}
 function refreshControls(){
  const io=iface(),p=io.gen,gen=$('#generator').elements,power=$('#dcPower');
- power.textContent=io.power?'Power on':'Power off';
+ power.textContent=io.power?'Power: ON':'Power: OFF';
  power.setAttribute('aria-pressed',String(io.power));
- if(!$('#dcStatus').classList.contains('err'))$('#dcStatus').textContent='V1–V3 use COM · ±20 V · Fixed: +15V, +5V, GND';
+ const dcSt=$('#dcStatus');
+ if(!dcSt.dataset.rangeErr){
+  dcSt.classList.toggle('err',!io.power);
+  dcSt.textContent=io.power?'V1–V3 use COM · ±20 V · Fixed: +15V, +5V, GND':'DC supply is OFF — tap "Power: OFF" above to turn on.';
+ }
  supplyKeys.forEach(k=>{const input=$('[data-ifv="'+k+'"]');if(document.activeElement!==input)input.value=signedSetting(io.v[k])});
  const key=JSON.stringify(p);
  if(generatorKey!==key){
@@ -828,6 +832,9 @@ function meterReading(N){
  $('#meter-mode').textContent=(quantity==='V'?'VOLTAGE':'CURRENT')+' / '+(ac?'AC RMS':'DC');
  $('#meter-value').textContent=Number.isFinite(value)?limit&&Math.abs(value)>limit?'OL':fmt(value,quantity):'— '+quantity;
  if(pointPick?.key==='meter')info='Click the '+(pointPick.end?'negative':'positive')+' point on the board.';
+ const pwrOff=N.warnings.includes('DC supply is off.');
+ if(pwrOff)info='DC supply is OFF — turn on DC Power Supply above.';
+ $('#meter-note').classList.toggle('err',pwrOff);
  $('#meter-note').textContent=info;
  $('#meterRun').textContent=ac?'Measure AC RMS':'Measure DC';
 }
@@ -868,7 +875,7 @@ function resetInstrumentSession(){
  for(const key of pointFields)probeState[key]=[null,null];
  clearPointPick();
  $('#quantity').value='V';$('#meterMode').value='DC';meterOptions();$('#meterPin').value='';
- $('#dcStatus').classList.remove('err');$('#genPanel').open=false;setView('meter');
+ delete $('#dcStatus').dataset.rangeErr;$('#dcStatus').classList.remove('err');$('#genPanel').open=false;setView('meter');
 }
 meterOptions();
 const analog=['A','B','C','D','E','F'];
@@ -1320,7 +1327,7 @@ function measurePhase(d0,d1,dt,freq){
 
 function refresh(N,D){
  refreshControls();meterReading(N);
- $('#simState').textContent=sim?.err?'Circuit error':run?'Acquiring':sim?sim.dc?'DC active':'On hold':'Ready';
+ $('#simState').textContent=sim?.err?'Circuit error':N.warnings.includes('DC supply is off.')?'DC Power OFF':run?'Acquiring':sim?sim.dc?'DC active':'On hold':'Ready';
  const messages=D.L.map(([style,message])=>`<div class="${style}">${message}</div>`).join('');
  if($('#dg').dataset.last!==messages){if(D.L.some(([style])=>style==='err'))$('#diagnostics').open=true;$('#dg').innerHTML=messages;$('#dg').dataset.last=messages}
  plot();
@@ -1794,7 +1801,7 @@ document.addEventListener('change',e=>{
  if(t.id==='pot'&&sel?.k==='p'){const p=part(sel.id);if(p?.adjustable){snap();p.R=Number(t.value);chg()}return}
  if(rail){
   const x=num(t.value),status=$('#dcStatus'),valid=Number.isFinite(x)&&Math.abs(x)<=20;
-  status.classList.toggle('err',!valid);t.value=signedSetting(valid?x:iface().v[rail]);
+  status.classList.toggle('err',!valid);status.dataset.rangeErr=valid?'':'1';t.value=signedSetting(valid?x:iface().v[rail]);
   if(!valid){status.textContent='Enter a voltage between −20 and +20 V.';return}
   if(iface().v[rail]!==x){snap();iface().v[rail]=x;chg()}else draw();
  }else if(k&&sel?.k==='p'){
